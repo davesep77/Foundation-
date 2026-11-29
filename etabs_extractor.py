@@ -409,12 +409,12 @@ def parse_etabs_export(tables: Dict[str, EtabsTable]) -> Tuple[pd.DataFrame, Imp
         c_u = _col(cc, "Unique Name", "UniqueName", "Name")
         c_pi = _col(cc, "UniquePtI", "Unique Point I", "Point I", "PointI", "UniquePt I")
         c_pj = _col(cc, "UniquePtJ", "Unique Point J", "Point J", "PointJ", "UniquePt J")
-        c_sec_direct = _col(cc, "Section Property", "Section", "Analysis Section", "Design Section")
+        c_sec_direct = _col(cc, "Section Property", "SectProp", "Section", "Analysis Section", "Design Section")
         frame_sec: Dict[str, str] = {}
         if sec_assign is not None:
             sa = sec_assign.df
             s_u = _col(sa, "UniqueName", "Unique Name", "Name")
-            s_s = _col(sa, "Section Property", "Analysis Section", "Design Section", "Section")
+            s_s = _col(sa, "Section Property", "SectProp", "Analysis Section", "Design Section", "Section")
             if s_u and s_s:
                 frame_sec = {str(a).strip(): str(b).strip() for a, b in zip(sa[s_u], sa[s_s])}
         if c_u and (c_pi or c_pj):
@@ -435,7 +435,8 @@ def parse_etabs_export(tables: Dict[str, EtabsTable]) -> Tuple[pd.DataFrame, Imp
     rep.sections_joined = int(out.drop_duplicates("Joint")["cx_m"].notna().sum())
 
     out["ComboType"] = [infer_combo_type(c, t) for c, t in zip(out["Combo"], out["CaseType"])]
-    out["Kind"] = "column"
+    c_kind = _col(df, "Kind")
+    out["Kind"] = df.loc[out.index, c_kind].astype(str).str.lower().where(lambda k: k.isin(["column", "wall"]), "column")         if c_kind else "column"
     rep.n_rows = len(out)
     rep.n_joints = out["Joint"].nunique()
     rep.n_cases = out["Combo"].nunique()
@@ -445,9 +446,12 @@ def parse_etabs_export(tables: Dict[str, EtabsTable]) -> Tuple[pd.DataFrame, Imp
             "'Point Object Connectivity' table (Model > Objects and Elements) in the same workbook, "
             "or edit X/Y in the joint table."
         )
+    colpts = out[out["Kind"] == "column"].drop_duplicates("Joint")
+    n_col = len(colpts)
+    rep.sections_joined = int(colpts["cx_m"].notna().sum()) + (rep.n_joints - n_col)
     if rep.sections_joined < rep.n_joints:
         rep.messages.append(
-            f"Column sizes found for {rep.sections_joined}/{rep.n_joints} joints (default 0.40 x 0.40 m used). "
+            f"Column sizes found for {rep.sections_joined - (rep.n_joints - n_col)}/{n_col} columns (default 0.40 x 0.40 m used). "
             "Export 'Column Object Connectivity', 'Frame Assignments - Section Properties' and "
             "'Frame Section Property Definitions - Concrete Rectangular' to auto-detect."
         )
@@ -826,7 +830,7 @@ class ETABSExtractor:
         try:
             res = self.sap_model.DatabaseTables.GetTableForDisplayArray(key, [], "All", 0, [], 0, [])
             # returns (FieldKeyList, GroupName, TableVersion, FieldsKeysIncluded, NumberRecords, TableData, ret)
-            fields = list(res[3]); n = int(res[4]); data = list(res[5])
+            fields, n, data = list(res[2]), int(res[3]), list(res[4])   # (FieldKeyList, TableVersion, FieldsKeysIncluded, NumberRecords, TableData, ret)
             if n == 0 or not fields:
                 return None
             return pd.DataFrame(np.array(data, dtype=object).reshape(n, len(fields)), columns=fields)

@@ -35,6 +35,17 @@ The title row, units row (N, kN, kgf, tonf, kip / mm, m, ft ...) and Step Type M
 A sample in the real format is in `sample_etabs_export.xlsx`.
 
 **Option B — live COM connection** (Windows, ETABS open with analysis run): sidebar > *Live CSI ETABS COM Connection*.
+This works only when the app runs on the same Windows PC as ETABS. It is hidden in the web (Streamlit Cloud) version.
+
+**Option C — bridge for the web version:** on your PC, with the model open and analysed in ETABS:
+
+```powershell
+pip install comtypes pandas openpyxl
+python etabs_bridge.py
+```
+
+It writes one Excel file in the ETABS export format; upload it in the web app.
+For a raft on area springs (no point supports), add `--raft-story "1st Basement"`. That exports the column and wall forces at the raft top, with wall joints flagged.
 
 ## Load sets
 

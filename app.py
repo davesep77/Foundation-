@@ -91,10 +91,25 @@ if "df_raw" not in st.session_state:
 # -----------------------------------------------------------------------------
 with st.sidebar:
     st.header("1. ETABS Data Source")
-    src_mode = st.radio(
-        "Select Input Mode",
-        ["Built-in Sample ETABS Model", "Live CSI ETABS COM Connection", "Upload ETABS Excel / CSV"],
-    )
+    import importlib.util
+    import platform
+    LIVE_OK = platform.system() == "Windows"
+    modes = ["Built-in Sample ETABS Model", "Upload ETABS Excel / CSV"]
+    if LIVE_OK:
+        modes.insert(1, "Live CSI ETABS COM Connection")
+    src_mode = st.radio("Select Input Mode", modes)
+    if not LIVE_OK:
+        with st.expander("Live ETABS connection (local PC only)", icon=":material/info:"):
+            st.markdown(
+                "The live link uses Windows COM, so it only works when the app runs on the same Windows PC as "
+                "ETABS. This web version runs on a Linux server. To get your model in here:\n\n"
+                "1. On your PC, with the model open and analysed in ETABS, run "
+                "`python etabs_bridge.py` (from the GitHub repo; needs `pip install comtypes pandas openpyxl`).\n"
+                "2. Upload the Excel file it writes, using **Upload ETABS Excel / CSV**.\n\n"
+                "Raft on soil springs (no supports)? Add `--raft-story \"1st Basement\"`. "
+                "Or run the full app locally with `run_app.bat`.")
+    elif importlib.util.find_spec("comtypes") is None:
+        st.warning("Live ETABS link needs the comtypes package: run  pip install comtypes  and restart the app.")
 
     if src_mode == "Live CSI ETABS COM Connection":
         model_path_opt = st.text_input("Optional .edb path (leave blank to attach to open ETABS)", "")
